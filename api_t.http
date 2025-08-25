@@ -1,0 +1,9 @@
+@baseUrl = http://localhost:8080
+
+### Test POST request
+POST {{baseUrl}}/api/validate_chirp
+Content-Type: application/json
+
+{
+  "body": "Hello from REST Client in WSL2!"
+}
