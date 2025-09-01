@@ -14,6 +14,10 @@ type chirpErr struct {
 	Error string `json:"error"`
 }
 
+type params struct {
+	Email string
+}
+
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
 	hf := func (w http.ResponseWriter, r *http.Request)  {
 		cfg.fileserverHits.Add(1)
@@ -29,6 +33,10 @@ func (cfg *apiConfig) metricsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 func (cfg *apiConfig) resetHandler(w http.ResponseWriter, r *http.Request) {
+	    if cfg.platform != "dev" {
+			respondWithError(w, 403, "forbidden from access")
+		}
+		cfg.dbQueries.ResetUsers(r.Context())
 		w.WriteHeader(http.StatusOK)
 		cfg.fileserverHits.Store(0)
 	}
@@ -58,4 +66,21 @@ func valiadateChirpHandler(w http.ResponseWriter, r *http.Request) {
 	cleanedMsg := removeProfanity(newChirp.Body)
 	cleanedBody := struct{Cb string `json:"cleaned_body"`}{Cb: cleanedMsg,}
 	respondWithJSON(w, 200, cleanedBody)
+}
+
+func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) {
+	var p params
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(&p); err != nil {
+		respondWithError(w, 400, "fill the required fields")
+		return
+	}
+
+	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), p.Email)
+	if err != nil {
+		respondWithJSON(w, 500, "something went wrong")
+	}
+	
+	user := createUserFromDbUser(&dbUser)
+	respondWithJSON(w, 201, user)
 }
