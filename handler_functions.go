@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"github.com/TenLinks20/chirpy/internal/database"
+	"github.com/google/uuid"
 )
 
-type chirp struct {
+type chirpInfo struct {
 		Body string `json:"body"`
+		UserID string `json:"user_id"`
 	}
 
 type chirpErr struct {
@@ -33,13 +37,17 @@ func (cfg *apiConfig) metricsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 func (cfg *apiConfig) resetHandler(w http.ResponseWriter, r *http.Request) {
-	    if cfg.platform != "dev" {
-			respondWithError(w, 403, "forbidden from access")
-		}
-		cfg.dbQueries.ResetUsers(r.Context())
-		w.WriteHeader(http.StatusOK)
-		cfg.fileserverHits.Store(0)
-	}
+    if cfg.platform != "dev" {
+        respondWithError(w, http.StatusForbidden, "forbidden from access")
+        return
+    }
+    if err := cfg.dbQueries.Reset(r.Context()); err != nil {
+        respondWithError(w, http.StatusInternalServerError, "reset failed: "+err.Error())
+        return
+    }
+    cfg.fileserverHits.Store(0)
+    w.WriteHeader(http.StatusOK)
+}
 
 func healthzHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -48,24 +56,44 @@ func healthzHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 
-func valiadateChirpHandler(w http.ResponseWriter, r *http.Request) {
+func (cfg *apiConfig) ChirpsHandler(w http.ResponseWriter, r *http.Request) {
+    var newChirp chirpInfo
+    if err := json.NewDecoder(r.Body).Decode(&newChirp); err != nil {
+        respondWithError(w, 400, "insert the required fields")
+        return
+    }
 
-	var newChirp chirp
-	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(&newChirp); err != nil {
-		respondWithError(w, 500, "something went wrong")
-		return
-	}
+    cleanedMsg := removeProfanity(newChirp.Body)
 
-	chars := []rune(newChirp.Body)
-	if len(chars) > 140 {
-		respondWithError(w, 400, "chirp is too long")
-		return
-	}
+    chars := []rune(cleanedMsg)
+    if len(chars) > 140 {
+        respondWithError(w, 400, "chirp is too long")
+        return
+    }
+    if len(chars) == 0 {
+        respondWithError(w, 400, "chirp body required")
+        return
+    }
 
-	cleanedMsg := removeProfanity(newChirp.Body)
-	cleanedBody := struct{Cb string `json:"cleaned_body"`}{Cb: cleanedMsg,}
-	respondWithJSON(w, 200, cleanedBody)
+    userID, err := uuid.Parse(newChirp.UserID)
+    if err != nil {
+        respondWithError(w, 400, "invalid user ID"+err.Error())
+        return
+    }
+
+    cleanedChirp := database.NewChirpParams{
+        Body:   cleanedMsg,
+        UserID: userID,
+    }
+
+    dbChirp, err := cfg.dbQueries.NewChirp(r.Context(), cleanedChirp)
+    if err != nil {
+        respondWithError(w, 500, "db insert failed: "+err.Error())
+        return
+    }
+
+	chirp := createChirpFromDbChirp(&dbChirp)
+    respondWithJSON(w, 201, chirp)
 }
 
 func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +106,8 @@ func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) 
 
 	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), p.Email)
 	if err != nil {
-		respondWithJSON(w, 500, "something went wrong")
+		respondWithJSON(w, 500, "something went wrong"+err.Error())
+		return
 	}
 	
 	user := createUserFromDbUser(&dbUser)

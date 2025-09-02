@@ -9,11 +9,11 @@ import (
 	"context"
 )
 
-const resetUsers = `-- name: ResetUsers :exec
-TRUNCATE TABLE users
+const reset = `-- name: Reset :exec
+TRUNCATE TABLE chirps, users RESTART IDENTITY CASCADE
 `
 
-func (q *Queries) ResetUsers(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, resetUsers)
+func (q *Queries) Reset(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, reset)
 	return err
 }

@@ -1,2 +1,2 @@
--- name: ResetUsers :exec
-TRUNCATE TABLE users;
+-- name: Reset :exec
+TRUNCATE TABLE chirps, users RESTART IDENTITY CASCADE;
