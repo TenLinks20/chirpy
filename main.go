@@ -61,6 +61,7 @@ func main() {
 	
 	mux.Handle("POST /api/chirps", http.StripPrefix("/api", http.HandlerFunc(apiCfg.newChirpHandler)))
 	mux.Handle("POST /api/users", http.StripPrefix("/api", http.HandlerFunc(apiCfg.createUserHandler)))
+	mux.Handle("POST /api/login", http.StripPrefix("/api", http.HandlerFunc(apiCfg.loginHandler)))
 
 	mux.Handle("GET /admin/metrics", http.StripPrefix("/admin", http.HandlerFunc(apiCfg.metricsHandler)))
 	mux.Handle("POST /admin/reset", http.StripPrefix("/admin", http.HandlerFunc(apiCfg.resetHandler)))

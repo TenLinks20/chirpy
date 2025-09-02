@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-
+	"github.com/TenLinks20/chirpy/internal/auth"
 	"github.com/TenLinks20/chirpy/internal/database"
 	"github.com/google/uuid"
 )
@@ -19,6 +19,7 @@ type chirpErr struct {
 }
 
 type params struct {
+    Password string
 	Email string
 }
 
@@ -139,7 +140,17 @@ func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), p.Email)
+    hashedPw, err := auth.HashPassword(p.Password)
+    if err != nil {
+        respondWithJSON(w, 500, "internal issue")
+    }
+
+    newUser := database.CreateUserParams{
+        Email: p.Email,
+        HashedPassword: hashedPw,
+    }
+
+	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), newUser)
 	if err != nil {
 		respondWithJSON(w, 500, "something went wrong"+err.Error())
 		return
@@ -147,4 +158,27 @@ func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) 
 	
 	user := createUserFromDbUser(&dbUser)
 	respondWithJSON(w, 201, user)
+}
+
+func (cfg *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
+    var p params
+    decoder := json.NewDecoder(r.Body)
+    if err := decoder.Decode(&p); err != nil {
+        respondWithError(w, 400, "fill in the required fields")
+        return
+    }
+
+    dbUser, err := cfg.dbQueries.FindUser(r.Context(), p.Email)
+    if err != nil {
+        respondWithError(w, 401, "Incorrect email or password")
+        return
+    }
+
+    if err := auth.CheckPasswordHash(p.Password, dbUser.HashedPassword); err != nil {
+        respondWithError(w, 401, "Incorrect email or password")
+        return 
+    }
+
+    user := createUserFromDbUser(&dbUser)
+    respondWithJSON(w, 200, user)
 }
