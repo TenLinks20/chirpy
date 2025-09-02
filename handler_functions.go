@@ -56,7 +56,7 @@ func healthzHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 
-func (cfg *apiConfig) ChirpsHandler(w http.ResponseWriter, r *http.Request) {
+func (cfg *apiConfig) newChirpHandler(w http.ResponseWriter, r *http.Request) {
     var newChirp chirpInfo
     if err := json.NewDecoder(r.Body).Decode(&newChirp); err != nil {
         respondWithError(w, 400, "insert the required fields")
@@ -95,6 +95,41 @@ func (cfg *apiConfig) ChirpsHandler(w http.ResponseWriter, r *http.Request) {
 	chirp := createChirpFromDbChirp(&dbChirp)
     respondWithJSON(w, 201, chirp)
 }
+
+func (cfg *apiConfig) getAllChirpsHandler(w http.ResponseWriter, r *http.Request) {
+    dbChirps, err := cfg.dbQueries.GetAllChirps(r.Context())
+    if err != nil {
+        respondWithError(w, 500, "err getting from database"+err.Error())
+        return
+    }
+
+    chirps := []Chirp{}
+    for _, c := range dbChirps {
+        chirp := createChirpFromDbChirp(&c)
+        chirps = append(chirps, chirp)
+    }
+
+    respondWithJSON(w, 200, chirps)
+}
+
+func (cfg *apiConfig) getChirpHandler(w http.ResponseWriter, r *http.Request) {
+    id := r.PathValue("chirpID")
+    uid, err := uuid.Parse(id)
+    if err != nil {
+        respondWithError(w, 404, "id not found")
+        return
+    }
+    
+    dbChirp, err := cfg.dbQueries.GetChirp(r.Context(), uid)
+    if err != nil {
+        respondWithError(w, 404, "id not found")
+        return
+    }
+
+    chirp := createChirpFromDbChirp(&dbChirp)
+    respondWithJSON(w, 200, chirp)
+}
+
 
 func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) {
 	var p params

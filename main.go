@@ -56,7 +56,10 @@ func main() {
 	mux.Handle("/app/", apiCfg.middlewareMetricsInc(rootHandler))
 
 	mux.Handle("GET /api/healthz", http.StripPrefix("/api", http.HandlerFunc(healthzHandler)))
-	mux.Handle("POST /api/chirps", http.StripPrefix("/api", http.HandlerFunc(apiCfg.ChirpsHandler)))
+	mux.Handle("GET /api/chirps/{chirpID}", http.StripPrefix("/api", http.HandlerFunc(apiCfg.getChirpHandler)))
+	mux.Handle("GET /api/chirps", http.StripPrefix("/api", http.HandlerFunc(apiCfg.getAllChirpsHandler)))
+	
+	mux.Handle("POST /api/chirps", http.StripPrefix("/api", http.HandlerFunc(apiCfg.newChirpHandler)))
 	mux.Handle("POST /api/users", http.StripPrefix("/api", http.HandlerFunc(apiCfg.createUserHandler)))
 
 	mux.Handle("GET /admin/metrics", http.StripPrefix("/admin", http.HandlerFunc(apiCfg.metricsHandler)))
