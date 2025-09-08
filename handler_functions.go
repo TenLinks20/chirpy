@@ -7,21 +7,17 @@ import (
 	"github.com/TenLinks20/chirpy/internal/auth"
 	"github.com/TenLinks20/chirpy/internal/database"
 	"github.com/google/uuid"
+    "time"
 )
 
 type chirpInfo struct {
 		Body string `json:"body"`
-		UserID string `json:"user_id"`
 	}
 
 type chirpErr struct {
 	Error string `json:"error"`
 }
 
-type params struct {
-    Password string
-	Email string
-}
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
 	hf := func (w http.ResponseWriter, r *http.Request)  {
@@ -58,6 +54,19 @@ func healthzHandler(w http.ResponseWriter, r *http.Request) {
 
 
 func (cfg *apiConfig) newChirpHandler(w http.ResponseWriter, r *http.Request) {
+
+    authToken, err := auth.GetBearerToken(r.Header)
+    if err != nil {
+        respondWithError(w, 401, "Unauthorized")
+        return
+    }
+
+    tokenUID, err := auth.ValidateJWT(authToken, cfg.tokenSecret) 
+    if err != nil {
+        respondWithError(w, 401, "No permitted access")
+        return 
+    }
+
     var newChirp chirpInfo
     if err := json.NewDecoder(r.Body).Decode(&newChirp); err != nil {
         respondWithError(w, 400, "insert the required fields")
@@ -76,15 +85,9 @@ func (cfg *apiConfig) newChirpHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    userID, err := uuid.Parse(newChirp.UserID)
-    if err != nil {
-        respondWithError(w, 400, "invalid user ID"+err.Error())
-        return
-    }
-
     cleanedChirp := database.NewChirpParams{
         Body:   cleanedMsg,
-        UserID: userID,
+        UserID: tokenUID,
     }
 
     dbChirp, err := cfg.dbQueries.NewChirp(r.Context(), cleanedChirp)
@@ -133,6 +136,11 @@ func (cfg *apiConfig) getChirpHandler(w http.ResponseWriter, r *http.Request) {
 
 
 func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) {
+    type params struct {
+        Password string
+        Email string
+    }
+
 	var p params
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&p); err != nil {
@@ -161,6 +169,12 @@ func (cfg *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) 
 }
 
 func (cfg *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
+    type params struct {
+        Password string `json:"password"`
+        Email string    `json:"email"`
+        ExpiresInSeconds *int   `json:"expires_in_seconds,omitempty"`
+    }
+
     var p params
     decoder := json.NewDecoder(r.Body)
     if err := decoder.Decode(&p); err != nil {
@@ -178,7 +192,34 @@ func (cfg *apiConfig) loginHandler(w http.ResponseWriter, r *http.Request) {
         respondWithError(w, 401, "Incorrect email or password")
         return 
     }
-
     user := createUserFromDbUser(&dbUser)
-    respondWithJSON(w, 200, user)
+
+    if p.ExpiresInSeconds == nil {
+        t := 3600
+        p.ExpiresInSeconds = &t
+    } else if *p.ExpiresInSeconds <= 0 || *p.ExpiresInSeconds > 3600 {
+        t := 3600
+        p.ExpiresInSeconds = &t
+    }
+
+    jwtToken, err := auth.MakeJWT(user.ID, cfg.tokenSecret, time.Duration(*p.ExpiresInSeconds) * time.Second)
+    if err != nil {
+        respondWithError(w, 500, "internal err"+err.Error())
+        return
+    }
+
+    respBody := struct {
+        ID uuid.UUID `json:"id"`
+        CreatedAt time.Time `json:"created_at"`
+        UpdatedAt time.Time  `json:"updated_at"`
+        Email string `json:"email"`
+        Token string `json:"token"`
+    }{
+        ID: user.ID,
+        CreatedAt: user.CreatedAt,
+        UpdatedAt: user.UpdatedAt,
+        Email: user.Email,
+        Token: jwtToken,
+    }
+    respondWithJSON(w, 200, respBody)
 }

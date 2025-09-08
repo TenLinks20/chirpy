@@ -16,10 +16,16 @@ type apiConfig struct {
 	fileserverHits atomic.Int32
 	dbQueries *database.Queries
 	platform string
+	tokenSecret string
 }
 
 func main() {
 	godotenv.Load()
+
+	ts := os.Getenv("TOKEN_SECRET")
+	if ts == "" {
+		log.Fatal("secret must be set")
+	}
 
 	platform := os.Getenv("PLATFORM")
 	if platform == "" {
@@ -43,6 +49,7 @@ func main() {
 		fileserverHits: atomic.Int32{},
 		dbQueries: dbQueries,
 		platform: platform,
+		tokenSecret: ts,
 	}
 
 	mux := http.NewServeMux()
